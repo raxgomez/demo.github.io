@@ -252,10 +252,13 @@
 
       // Adaptar estructura anidada temario.* a estructura plana
       allCertificaciones = certificaciones.map(adaptarCertificacion);
+      allCertificaciones.forEach(prepararBusqueda);
 
       validarPorcentajes(allCertificaciones);
       construirMarcas();
       renderCertificaciones(allCertificaciones);
+      // si el usuario escribió antes de que llegaran los datos, aplicar la búsqueda pendiente
+      if (inputBusqueda && inputBusqueda.value.trim()) aplicarBusqueda(inputBusqueda.value);
     } catch (err) {
       console.error('No se pudieron cargar las certificaciones:', err);
       mostrarErrorCarga();
@@ -369,6 +372,13 @@
   }
 
   function activarMarca(chip) {
+    // Si había una búsqueda activa, se limpia: elegimos marca = modo navegación
+    if (inputBusqueda && inputBusqueda.value) {
+      inputBusqueda.value = '';
+      if (btnLimpiarBusqueda) btnLimpiarBusqueda.hidden = true;
+      if (estadoBusqueda) estadoBusqueda.hidden = true;
+      browser.classList.remove('has-search');
+    }
     const marca = chip.dataset.marca;
     const yaActiva = chip.classList.contains('is-active');
 
@@ -408,16 +418,18 @@
   }
   function escapeAttr(str) { return escapeHTML(str); }
 
-  function renderCertificaciones(lista) {
+  function renderCertificaciones(lista, opts) {
+    opts = opts || {};
     if (!grid) return;
     grid.setAttribute('aria-busy', 'false');
 
     if (!lista.length) {
-      grid.innerHTML = '<p class="courses-loading">No hay certificaciones de esta marca.</p>';
+      grid.innerHTML = opts.vacio || '<p class="courses-loading">No hay certificaciones de esta marca.</p>';
       return;
     }
 
-    grid.innerHTML = lista.map((c) => tarjetaCertificacion(c)).join('');
+    const pintar = opts.tarjeta || ((c) => tarjetaCertificacion(c));
+    grid.innerHTML = lista.map((c) => pintar(c)).join('');
 
     // stagger + re-observar reveal de las tarjetas nuevas
     $$('.course-card', grid).forEach((card, i) => {
@@ -440,7 +452,8 @@
     }
   }
 
-  function tarjetaCertificacion(c) {
+  function tarjetaCertificacion(c, opts) {
+    opts = opts || {};
     // Logo centrado en parte superior - Sin portada, sin badges
     const logoSrc = c.imagenLogo || '';
     const logoAlt = escapeAttr(c.marca || 'Logo de certificación');
@@ -448,12 +461,18 @@
       ? `<div class="course-logo-container"><img src="${logoSrc}" alt="${logoAlt}" class="course-logo" loading="lazy" onerror="this.onerror=null;this.style.display='none';" /></div>`
       : '';
 
+    // En modo búsqueda se muestra la marca (los resultados mezclan marcas)
+    // y el nombre puede venir resaltado con <mark>
+    const marcaHTML = (opts.mostrarMarca && c.marca) ? `<p class="course-brand">${escapeHTML(c.marca)}</p>` : '';
+    const nombreHTML = opts.nombreHTML != null ? opts.nombreHTML : escapeHTML(c.nombreExamen);
+
     return `
       <article class="course-card hover-lift">
         ${logoContainer}
         <div class="course-body">
+          ${marcaHTML}
           <a href="#" class="course-cat" data-abrir-detalle="${escapeAttr(c.id)}">${escapeHTML(c.categoria || '')}</a>
-          <h4 class="course-name"><a href="#" data-abrir-detalle="${escapeAttr(c.id)}">${escapeHTML(c.nombreExamen)}</a></h4>
+          <h4 class="course-name"><a href="#" data-abrir-detalle="${escapeAttr(c.id)}">${nombreHTML}</a></h4>
           <p class="course-desc">${escapeHTML(truncar(c.descripcion))}</p>
           <div class="course-footer">
             <button class="course-cta" data-abrir-detalle="${escapeAttr(c.id)}">
@@ -462,6 +481,251 @@
           </div>
         </div>
       </article>`;
+  }
+
+  /* ---------- BUSCADOR POR NOMBRE (tolerante a typos y sinónimos ES→EN) ---------- */
+  const inputBusqueda      = $('#course-search-input');
+  const btnLimpiarBusqueda = $('#course-search-clear');
+  const estadoBusqueda     = $('#course-search-status');
+
+  // Normalización carácter a carácter que PRESERVA índices (para resaltar sobre el texto real):
+  // minúsculas, quita acentos, conserva la ñ; cualquier otro signo se vuelve espacio.
+  function normChar(ch) {
+    const mapa = { 'á':'a','à':'a','ä':'a','é':'e','è':'e','ë':'e','í':'i','ì':'i','ï':'i','ó':'o','ò':'o','ö':'o','ú':'u','ù':'u','ü':'u' };
+    ch = ch.toLowerCase();
+    if (mapa[ch]) return mapa[ch];
+    if (/[a-z0-9ñ]/.test(ch)) return ch;
+    return ' ';
+  }
+  function esqueleto(txt) { return String(txt || '').split('').map(normChar).join(''); }
+  function palabrasDe(sk) {
+    const out = []; const re = /\S+/g; let m;
+    while ((m = re.exec(sk)) !== null) out.push({ w: m[0], i: m.index, len: m[0].length });
+    return out;
+  }
+  // Prepara cada certificación una sola vez: buscar/resaltar no recomputa en cada tecleo
+  function prepararBusqueda(c) {
+    c._skN = esqueleto(c.nombreExamen);
+    c._wN  = palabrasDe(c._skN);
+    c._skM = esqueleto(c.marca);
+    c._wM  = palabrasDe(c._skM);
+    c._skC = esqueleto(c.categoria);
+  }
+
+  // Sinónimos ES → términos tal como aparecen en los nombres del catálogo (en inglés)
+  const SINONIMOS_BUSQUEDA = {
+    'artista': ['artist'], 'artistas': ['artist'],
+    'programador': ['programmer'], 'programadores': ['programmer'],
+    'desarrollador': ['developer'], 'desarrolladores': ['developer'],
+    'videojuegos': ['unity', 'game', 'games'], 'juegos': ['unity', 'game', 'games'],
+    'realidad': ['virtual', 'vr'], 'vr': ['virtual', 'reality'], 'virtual': ['vr'],
+    'ciberseguridad': ['cybersecurity', 'security'], 'ciber': ['cybersecurity', 'security'], 'seguridad': ['security'],
+    'redes': ['networking', 'network'], 'red': ['network'],
+    'datos': ['data', 'database', 'databases'], 'dato': ['data'],
+    'bases': ['database', 'databases'], 'base': ['database', 'databases'],
+    'nube': ['cloud'],
+    'inteligencia': ['intelligence', 'ai'], 'ia': ['ai', 'intelligence', 'artificial'],
+    'hoja': ['excel'], 'calculo': ['excel'],
+    'presentaciones': ['powerpoint'], 'diapositivas': ['powerpoint'],
+    'documentos': ['word'], 'texto': ['word'],
+    'office': ['word', 'excel', 'powerpoint', 'outlook', 'access'],
+    'mercadotecnia': ['marketing'], 'mercadeo': ['marketing'], 'publicidad': ['marketing'],
+    'emprendimiento': ['entrepreneurship'], 'negocio': ['business', 'entrepreneurship'], 'negocios': ['business', 'entrepreneurship'], 'empresas': ['business'],
+    'ingles': ['english'], 'comunicacion': ['communication'],
+    'proyectos': ['project'], 'gestion': ['management'],
+    'diseño': ['design'], 'diseños': ['design'], 'diseñador': ['designer', 'design'], 'diseñadores': ['designer', 'design'],
+    'animacion': ['animation'], 'ilustracion': ['illustrator', 'illustration'],
+    'fotografia': ['photoshop'], 'foto': ['photoshop'],
+    'maquetacion': ['indesign'],
+    'educador': ['educator'], 'educadores': ['educator'], 'maestro': ['educator'], 'maestros': ['educator'], 'profesor': ['educator'], 'profesores': ['educator'], 'docente': ['educator'], 'docentes': ['educator'],
+    'soporte': ['support'], 'tecnico': ['support', 'technician'],
+    'certificacion': ['certified', 'certification'], 'certificaciones': ['certified', 'certification'], 'certificado': ['certified', 'certification']
+  };
+
+  function dist(a, b) { // Damerau-Levenshtein: typos + transposiciones ("unti"→"unity", "pyton"→"python")
+    if (a === b) return 0;
+    const m = a.length, n = b.length;
+    if (!m || !n) return m + n;
+    let prev2 = null;
+    let prev = Array.from({ length: n + 1 }, (_, i) => i);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) {
+        const costo = a[i - 1] === b[j - 1] ? 0 : 1;
+        let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + costo);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+          d = Math.min(d, prev2[j - 2] + 1); // transposición de adyacentes = 1 edición
+        }
+        cur[j] = d;
+      }
+      prev2 = prev; prev = cur;
+    }
+    return prev[n];
+  }
+  const umbralFuzzy = (len) => (len <= 5 ? 1 : len <= 8 ? 2 : 3);
+
+  // Palabras comunes del español que no aportan para buscar ("hoja DE calculo")
+  const STOPWORDS = new Set(['de', 'la', 'el', 'y', 'en', 'con', 'para', 'por', 'del', 'un', 'una', 'los', 'las', 'al']);
+
+  function tokensDe(consulta) {
+    return esqueleto(consulta).split(/\s+/).filter((t) => t.length >= 2 && !STOPWORDS.has(t));
+  }
+  function variantesDe(token) {
+    const set = [token];
+    (SINONIMOS_BUSQUEDA[token] || []).forEach((a) => { if (!set.includes(a)) set.push(a); });
+    return set;
+  }
+
+  // Puntaje de una certificación para las variantes de cada token escrito.
+  // Cada token DEBE coincidir en algo (nombre, marca o categoría); si no, la certificación se descarta.
+  // umbralExtra: 1er pase = 0 (estricto); 2º pase = 1 (relajado) solo si el estricto no encontró nada
+  function puntuarCert(c, gruposVariantes, consultaNorm, umbralExtra) {
+    let total = 0;
+    for (const variantes of gruposVariantes) {
+      let mejor = 0;
+      for (const v of variantes) {
+        for (const w of c._wN) {
+          if (w.w === v) mejor = Math.max(mejor, w.i === 0 ? 145 : 120);
+          else if (w.w.startsWith(v) && v.length >= 2) mejor = Math.max(mejor, w.i === 0 ? 110 : 90);
+        }
+        if (v.length >= 3 && c._skN.includes(v)) mejor = Math.max(mejor, 70);
+        if (v.length >= 4) { // tolerancia a typos solo en tokens suficientemente largos
+          const u = umbralFuzzy(v.length) + umbralExtra;
+          if (c._wN.some((w) => Math.abs(w.w.length - v.length) <= u && dist(w.w, v) <= u)) mejor = Math.max(mejor, 45);
+        }
+        if (c._wM.some((w) => w.w === v)) mejor = Math.max(mejor, 60);
+        else if (v.length >= 3 && c._skM.includes(v)) mejor = Math.max(mejor, 35);
+        if (v.length >= 3 && c._skC.includes(v)) mejor = Math.max(mejor, 15);
+      }
+      if (!mejor) return 0;
+      total += mejor;
+    }
+    const pos = c._skN.indexOf(consultaNorm); // la frase completa dentro del nombre pesa extra
+    if (pos === 0) total += 160; else if (pos > 0) total += 110;
+    return total;
+  }
+
+  function buscarCertificaciones(consulta) {
+    const tokens = tokensDe(consulta);
+    if (!tokens.length) return allCertificaciones.slice();
+    const grupos = tokens.map(variantesDe);
+    const consultaNorm = esqueleto(consulta).replace(/\s+/g, ' ').trim();
+    const correr = (umbralExtra) => allCertificaciones
+      .map((c, idx) => ({ c, idx, score: puntuarCert(c, grupos, consultaNorm, umbralExtra) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.idx - b.idx) // relevancia; empates conservan el orden del catálogo
+      .map((x) => x.c);
+    // 1er pase estricto; si no encontró nada, 2º pase tolerante para typos graves ("unti"→"unity")
+    const estricto = correr(0);
+    return estricto.length ? estricto : correr(1);
+  }
+
+  // Resalta coincidencias del nombre con <mark> (el esqueleto conserva índices del texto real)
+  function resaltarNombre(c, gruposVariantes) {
+    const nombre = c.nombreExamen || '';
+    const rangos = [];
+    for (const variantes of gruposVariantes) {
+      for (const v of variantes) {
+        if (!v) continue;
+        let rango = null;
+        for (const w of c._wN) {
+          if (w.w === v) { rango = [w.i, w.i + w.len]; break; }
+          if (w.w.startsWith(v)) { rango = [w.i, w.i + v.length]; break; }
+        }
+        if (!rango && v.length >= 3) {
+          const p = c._skN.indexOf(v);
+          if (p >= 0) rango = [p, p + v.length];
+        }
+        if (rango) rangos.push(rango);
+      }
+    }
+    if (!rangos.length) return escapeHTML(nombre);
+    rangos.sort((a, b) => a[0] - b[0]);
+    const unidos = [];
+    for (const r of rangos) {
+      const last = unidos[unidos.length - 1];
+      if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+      else unidos.push([r[0], r[1]]);
+    }
+    let html = '', pos = 0;
+    for (const r of unidos) {
+      if (r[0] < pos) continue;
+      html += escapeHTML(nombre.slice(pos, r[0])) + '<mark class="search-hl">' + escapeHTML(nombre.slice(r[0], r[1])) + '</mark>';
+      pos = r[1];
+    }
+    return html + escapeHTML(nombre.slice(pos));
+  }
+
+  function estadoVacioBusqueda(consulta) {
+    const mensajeWa = 'Hola, busco la certificación «' + consulta + '» pero no la encontré en el catálogo de la web. ¿La manejan o me pueden orientar con una equivalente?';
+    const btnWa = numeroWhatsAppValido()
+      ? '<a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/' + WHATSAPP_NUMERO + '?text=' + encodeURIComponent(mensajeWa) + '">Preguntar por WhatsApp</a>'
+      : '';
+    return '<div class="courses-empty">' +
+      '<p><strong>Sin resultados para «' + escapeHTML(consulta) + '».</strong></p>' +
+      '<p class="hint">Prueba con otra palabra (por ejemplo: Excel, Unity, Python, diseño) o escríbenos y te ayudamos a encontrarla.</p>' +
+      btnWa + '</div>';
+  }
+
+  function limpiarBusquedaInput() {
+    if (!inputBusqueda) return;
+    inputBusqueda.value = '';
+    aplicarBusqueda('');
+    inputBusqueda.focus();
+  }
+
+  // Aplica la consulta: filtra y REORDENA por relevancia sobre TODO el catálogo
+  function aplicarBusqueda(valor) {
+    if (!grid) return;
+    const consulta = (valor || '').trim();
+    if (btnLimpiarBusqueda) btnLimpiarBusqueda.hidden = !consulta;
+
+    if (!consulta) {
+      browser.classList.remove('has-search');
+      if (estadoBusqueda) estadoBusqueda.hidden = true;
+      // volver al catálogo de la marca activa (si la hay); sin marca, la cuadrícula queda oculta por CSS
+      if (marcaActiva) renderCertificaciones(allCertificaciones.filter((c) => c.marca === marcaActiva));
+      return;
+    }
+    if (!allCertificaciones.length) return; // aún cargando
+
+    // La búsqueda abarca todo el catálogo: se desactiva la marca seleccionada
+    if (marcaActiva) {
+      marcaActiva = null;
+      $$('.brand-chip', rail).forEach((chip) => {
+        chip.classList.remove('is-active');
+        chip.setAttribute('aria-selected', 'false');
+      });
+      browser.classList.remove('has-selection');
+    }
+    browser.classList.add('has-search');
+
+    const grupos = tokensDe(consulta).map(variantesDe);
+    const resultados = buscarCertificaciones(consulta);
+    renderCertificaciones(resultados, {
+      vacio: estadoVacioBusqueda(consulta),
+      tarjeta: (c) => tarjetaCertificacion(c, { mostrarMarca: true, nombreHTML: resaltarNombre(c, grupos) })
+    });
+
+    if (estadoBusqueda) {
+      estadoBusqueda.hidden = false;
+      estadoBusqueda.innerHTML = resultados.length
+        ? resultados.length + (resultados.length === 1 ? ' certificación encontrada' : ' certificaciones encontradas') + ' para «' + escapeHTML(consulta) + '» · <button type="button" data-limpiar-busqueda>limpiar búsqueda</button>'
+        : 'Sin coincidencias para «' + escapeHTML(consulta) + '» · <button type="button" data-limpiar-busqueda>limpiar búsqueda</button>';
+    }
+  }
+
+  function initBuscador() {
+    if (!inputBusqueda) return;
+    inputBusqueda.addEventListener('input', () => aplicarBusqueda(inputBusqueda.value));
+    inputBusqueda.addEventListener('keydown', (e) => {
+      // Escape limpia el buscador sin cerrar el menú móvil ni otros overlays
+      if (e.key === 'Escape' && inputBusqueda.value) { e.stopPropagation(); limpiarBusquedaInput(); }
+    });
+    if (btnLimpiarBusqueda) btnLimpiarBusqueda.addEventListener('click', limpiarBusquedaInput);
+    if (estadoBusqueda) estadoBusqueda.addEventListener('click', (e) => {
+      if (e.target.closest('[data-limpiar-busqueda]')) limpiarBusquedaInput();
+    });
   }
 
   /* ---------- MODAL DE DETALLE ---------- */
@@ -877,6 +1141,7 @@
     observeCounters();
     buildPartners();
     cargarCertificaciones();
+    initBuscador();
     initTestimonios();
     initTilt();
   }

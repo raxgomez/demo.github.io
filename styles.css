@@ -865,6 +865,53 @@ body.no-scroll { overflow: hidden; }
   .courses-browser.has-selection { grid-template-columns: 152px 1fr; }
 }
 
+/* --- Buscador por nombre de certificación --- */
+.course-search { position: relative; max-width: 620px; width: 100%; margin-inline: auto; }
+.course-search .search-ic {
+  position: absolute; left: 18px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; color: var(--text-secondary); pointer-events: none;
+}
+.course-search input {
+  width: 100%; padding: 15px 52px 15px 48px; border-radius: 999px;
+  border: 1.5px solid var(--border-color); background: var(--card-bg); color: var(--text-primary);
+  font: inherit; font-size: 1rem; /* 16px: evita el zoom automático de iOS al enfocar */
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.course-search input::placeholder { color: var(--text-secondary); opacity: 0.75; }
+.course-search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.course-search input::-webkit-search-cancel-button,
+.course-search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+.search-clear {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 50%; border: none; cursor: pointer;
+  background: var(--accent-soft); color: var(--accent);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.search-clear:hover { background: var(--accent); color: #FFFFFF; }
+.search-clear .icon { width: 14px; height: 14px; }
+.search-clear[hidden] { display: none; } /* display:inline-flex no debe anular el atributo hidden */
+.course-search-status { max-width: 620px; width: 100%; margin: 14px auto 0; text-align: center; color: var(--text-secondary); font-size: 0.92rem; }
+.course-search-status button { border: none; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+/* El buscador siempre ocupa el ancho completo, incluso con marca seleccionada (2 columnas) */
+.courses-browser.has-selection .course-search,
+.courses-browser.has-selection .course-search-status { grid-column: 1 / -1; }
+/* La cuadrícula también se muestra cuando hay búsqueda activa, sin marca seleccionada.
+   El rail de marcas se oculta mientras se busca: los resultados quedan junto al buscador
+   y el reordenamiento en vivo se ve a la primera (crítico en móvil). */
+.courses-browser.has-search .courses-grid { display: grid; }
+.courses-browser.has-search .brand-rail { display: none; }
+mark.search-hl { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 2px; }
+.course-brand { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 6px; }
+.courses-empty {
+  grid-column: 1 / -1; text-align: center; padding: 44px 24px;
+  background: var(--card-bg); border: 1px dashed var(--border-color); border-radius: 16px;
+  color: var(--text-secondary);
+}
+.courses-empty strong { color: var(--text-primary); }
+.courses-empty .hint { margin-top: 8px; }
+.courses-empty .btn { margin-top: 18px; }
+
 /* Logos de partners clicables: llevan al catálogo con la marca preseleccionada */
 a.partner-logo { text-decoration: none; cursor: pointer; }
 a.partner-logo:hover { transform: translateY(-3px); box-shadow: var(--card-shadow-hover); border-color: var(--accent); }
