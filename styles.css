@@ -192,7 +192,7 @@ dl, dd { margin: 0; }
   transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
 }
 .site-header.scrolled { border-bottom-color: var(--header-border); box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
-.header-inner { display: flex; align-items: center; gap: 18px; min-height: 76px; }
+.header-inner { display: flex; align-items: center; gap: 14px; min-height: 76px; }
 
 .brand { display: inline-flex; align-items: center; gap: 10px; font-family: "Poppins", sans-serif; font-weight: 800; font-size: 1.35rem; color: var(--text-primary); }
 /* Nombre largo de marca ("Centro Certificador Sagomu"): que no empuje los botones del header */
@@ -216,7 +216,7 @@ dl, dd { margin: 0; }
 .main-nav { margin-left: auto; }
 .nav-list { display: flex; align-items: center; gap: 6px; }
 .nav-link {
-  position: relative; display: inline-block; padding: 10px 14px;
+  position: relative; display: inline-block; padding: 10px 14px; white-space: nowrap;
   font-weight: 500; color: var(--text-secondary); border-radius: 8px;
   transition: color 0.25s ease;
 }
@@ -737,13 +737,24 @@ body.no-scroll { overflow: hidden; }
   .why-media { max-width: 520px; margin-inline: auto; order: -1; }
   .vo-grid { grid-template-columns: 1fr; }
   .testi-grid { grid-template-columns: 1fr; }
-  .nav-list { gap: 0; }
-  .nav-link { padding: 12px 10px; font-size: 0.92rem; }
 }
 
-@media (max-width: 768px) {
-  /* SIN blur en móvil: el backdrop-filter convierte al header en contenedor
-     de los elementos fixed (rompería el drawer del menú) */
+/* ===== MENÚ: escritorio solo cuando cabe (≥1200px); debajo, cajón lateral =====
+   El header completo necesita ~1140px (marca + 5 links + acciones). Con el contenedor
+   a max 1200px, "¿Cómo funciona?" se partía en dos renglones. Desde 1200px el header
+   se ensancha y compacta; por debajo, el nav usa el mismo cajón del móvil. */
+@media (min-width: 1200px) {
+  .site-header .container { width: min(1280px, 97%); }
+  .nav-list { gap: 4px; }
+  .nav-link { padding: 10px; }
+  .nav-link::after { left: 10px; right: 10px; }
+  .header-actions { gap: 10px; }
+}
+
+/* Cajón del menú (mismo patrón del móvil), activo bajo 1200px */
+@media (max-width: 1199.98px) {
+  /* SIN blur: backdrop-filter convierte al header en contenedor de elementos
+     fixed (rompería el drawer del menú) */
   .site-header { backdrop-filter: none; -webkit-backdrop-filter: none; }
   .main-nav {
     position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 86vw);
@@ -758,6 +769,9 @@ body.no-scroll { overflow: hidden; }
   .nav-link:hover { background: var(--accent-soft); color: var(--accent); }
   .nav-close { display: grid; place-items: center; width: 40px; height: 40px; position: absolute; top: 22px; right: 22px; color: var(--text-primary); border-radius: 10px; border: 1.5px solid var(--border-color); }
   .nav-toggle { display: grid; place-items: center; }
+}
+
+@media (max-width: 768px) {
   .header-cta { display: none; }
 
   .hero-counters { grid-template-columns: repeat(2, 1fr); }
