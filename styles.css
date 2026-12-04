@@ -210,11 +210,8 @@ dl, dd { margin: 0; }
   .brand-text { max-width: 200px; }
 }
 .footer-brand .brand-text { white-space: normal; }
-.brand-mark {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-hover));
-  color: var(--accent-contrast); font-size: 1.1rem; box-shadow: 0 6px 18px var(--accent-soft);
-}
+.brand-mark { display: grid; place-items: center; width: 38px; height: 38px; }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; } /* logo oficial; transparente, funciona en claro y oscuro */
 
 .main-nav { margin-left: auto; }
 .nav-list { display: flex; align-items: center; gap: 6px; }
